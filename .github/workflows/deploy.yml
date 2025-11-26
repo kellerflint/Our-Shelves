@@ -1,0 +1,43 @@
+name: Deploy app to VM
+
+on:
+  push:
+    branches: ["main"]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Deploy to VM
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd ~/Our-Shelves
+
+            echo "Pulling latest code..."
+            git fetch origin
+            git reset --hard origin/main
+
+            echo "Restarting containers..."
+            docker compose down
+            docker compose up -d --build
+
+            echo "Waiting for frontend..."
+            for i in {1..10}; do
+              if curl -s http://localhost:5173 > /dev/null; then
+                echo "Frontend is up!"
+                exit 0
+              fi
+              echo "Retry $i: frontend not ready, waiting 3s..."
+              sleep 3
+            done
+
+            echo "Frontend failed to respond."
+            exit 1
